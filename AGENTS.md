@@ -32,12 +32,13 @@ README feature bullets must not restate semantic details that belong to USAGE/CO
 
 ## DSH coupling
 
-- Recorded test target: DSH `0.2.2-rc.3`. The current installed Desktop build is
-  `0.2.2-rc.5`: the plugin runs there and the composer's height cap was re-checked against
-  that build, but the full verification run has not been repeated. No `engines.dsh` and no
-  DSH peer dependency is declared, so treat other DSH releases as untested. The source
-  checkout used for reference lags both (currently `0.2.1-rc.2`) — read the installed build
-  out of `app.asar` before trusting a source path.
+- Recorded full verification target: DSH `0.2.2-rc.3`. The current installed Desktop build is
+  `0.4.0-alpha.1`. Host side-session creation now covers both the current contract
+  (`ctx.sessionData.create` + `ctx.agents.createFromData` for seeded history) and the legacy
+  `ctx.agents.create({ seed, inheritedEventCount })` path; the full GUI verification has not
+  been repeated on `0.4.0-alpha.1`. No `engines.dsh` and no DSH peer dependency is declared,
+  so other releases remain untested beyond the covered surfaces. Read the installed build out
+  of `app.asar` before trusting a source path.
 - Image input reuses host services instead of importing DSH packages: `ctx.get('attachments')`
   (`saveImages`, `admitPromptContent` with the stored-image arm
   `{ type: 'image', attachment, encodedBytes }`, `readImage`, `isAttachmentError`,

@@ -1,9 +1,10 @@
 # Usage — dsh-side-chat
 
 This is the semantic reference for `@flyer103/dsh-side-chat`: what a side chat inherits,
-what it isolates, what it may change, and what closing it destroys. It describes the current
-release line, verified against DSH `0.2.2-rc.3` and loaded by the current Desktop build
-`0.2.2-rc.5` (see [Compatibility](#compatibility) for what each claim covers); see
+what it isolates, what it may change, and what closing it destroys. The core panel was
+verified against DSH `0.2.2-rc.3`; the current Desktop build `0.4.0-alpha.1` covers host
+side-session creation by contract tests (see [Compatibility](#compatibility) for what each
+claim covers); see
 [DESIGN.md](DESIGN.md) for rationale and [CONTRACT.md](CONTRACT.md) for the host/client wire
 contract.
 
@@ -13,11 +14,11 @@ English | [中文](../README.zh.md)
 
 | item | value |
 |---|---|
-| DSH | verified on `0.2.2-rc.3`; also loaded by the current Desktop build `0.2.2-rc.5` (see Compatibility); the host half is a plain ESM Cordis plugin |
+| DSH | core panel verified on `0.2.2-rc.3`; host creation covered on the current Desktop build `0.4.0-alpha.1` (see Compatibility); the host half is a plain ESM Cordis plugin |
 | UI surface | Web GUI only (`dsh.client.platform: web`), as a native tab in the right Sidebar; includes the Desktop app window |
 | Node.js | `>= 22` for the repository and its tests; the plugin has no runtime dependencies |
 | profile | a normal DSH profile such as `desktop` or `web` |
-| services | `webServer`, `agents`, `timer` are required; `sessionPersistence`, `attachments`, `fileReferences`, `sessionReferenceResolver` are used when present |
+| services | `webServer`, `agents`, `timer` are required; `sessionData`, `sessionPersistence`, `attachments`, `fileReferences`, `sessionReferenceResolver` are used when present |
 | UI language | follows the DSH language setting: `zh` and `en` are built in; other languages fall back to English |
 
 The plugin imports nothing from `@deepseek-ai/*`, so there is no build step and no version
@@ -584,17 +585,19 @@ racing `close`/`prompt` returns `not-found` rather than double-freeing.
   (`text/html` table and `text/plain` TSV), the escaping and header handling, and the
   text-only fallback used when the browser rejects the combined item. A manual paste into a
   rich-text target such as Feishu docs or Word has not been recorded.
-- The current Desktop build is `0.2.2-rc.5`. The plugin is installed and used there, and the
-  composer's height cap was re-checked against that build's own stylesheet (`336px`); the
-  verification run above has not been repeated on rc.5, so treat rc.3 as the tested version
-  and rc.5 as the build this release line currently runs on.
+- The current Desktop build is `0.4.0-alpha.1`. Its Agent API separates empty-session
+  creation from historical startup: a seeded side session is built with
+  `ctx.sessionData.create` and started with `ctx.agents.createFromData`; an unseeded one uses
+  `ctx.agents.create`. Older releases without `createFromData` keep the legacy seeded
+  `ctx.agents.create` path. Host contract tests cover both paths; the rest of the
+  verification above has not been repeated on `0.4.0-alpha.1`.
 - Web platform only, and the entry point is the right sidebar's tab system
   (`ctx.sidebarRightTabs`, `ctx.sidebarRight`). There is no CLI/TUI UI for the tab; the host
   routes exist whenever the profile loads the plugin.
 - `package.json` declares no `engines.dsh` and no DSH peer dependency, so DSH does not
-  version-gate installation. That is not a compatibility promise: newer DSH versions are
-  untested. `dsh.plugin.json` records the tested DSH version as metadata only; DSH does not
-  read that file.
+  version-gate installation. That is not a compatibility promise: only the versions and
+  surfaces named here are verified. `dsh.plugin.json` records the original tested DSH
+  version as metadata only; DSH does not read that file.
 - Node.js `>= 22` for the repository tooling; the plugin code itself is dependency-free
   ESM.
 - The host and client halves share no imports, only the routes in

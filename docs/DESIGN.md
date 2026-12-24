@@ -76,6 +76,17 @@ Delta against the existing community plugins:
     cache-write segment when the provider reports it) and `~used / window`; there are no
     dialogs, turns, steps or tok/s, no new route, no extra polling, and no config option.
 
+### Agent creation compatibility
+
+DSH `0.3.0-rc.4` and later separate empty-session creation from historical startup:
+`ctx.agents.create()` rejects a nonempty seed, a positive `inheritedEventCount`, or
+`meta.isSeeded: true`. For a seeded side session this plugin first calls
+`ctx.sessionData.create(sessionId, meta, { seed, inheritedEventCount })`, then hands the
+writable data to `ctx.agents.createFromData(data, { agentOptions, setup })`. An unseeded side
+session still uses `ctx.agents.create()`. Releases without `createFromData` keep the original
+`ctx.agents.create({ seed, inheritedEventCount })` path. Both paths use the same seed,
+boundary, policy overrides and developer prompt; the split is covered by host contract tests.
+
 ## P1a — `@file` references (shipped)
 
 The side-chat composer adopts the primary composer's file-reference flow: `@` opens a
@@ -227,11 +238,12 @@ plugin turns that mention into a prepared, budgeted snapshot of the referenced s
 menu search sessions too and inserts the same canonical mention: the model-visible effect is
 the primary composer's, while the plugin still reads no file or session content itself.
 
-Runtime basis: DSH `0.2.2-rc.3` (then the installed Desktop build; it is now `0.2.2-rc.5`).
+Runtime basis: DSH `0.2.2-rc.3` (then the installed Desktop build; the current Desktop build
+is `0.4.0-alpha.1`).
 Verified in the loaded profile through Inspect: `ctx.get('sessionReferenceResolver')` exposes
 `listCandidates(agent, query, limit?, signal?)`, and the source installs the
 `agent/pre-step` listener that replaces canonical mentions with prepared context. The side
-agent is a normal `ctx.agents.create` agent whose user messages carry `source: { kind: 'user' }`,
+agent is a normal `ctx.agents`-managed agent whose user messages carry `source: { kind: 'user' }`,
 so the same pre-step preparation applies to it. The mention format
 (`@[label](dsh-session:<base64url(JSON.stringify(sessionId))>)`, with `\` and `]` escaped in
 the label) is replicated locally because the plugin imports no `@deepseek-ai/*` package; the
@@ -348,7 +360,7 @@ phase adds the composer/upload/serve triad and reuses `ctx.attachments` — it i
 `@deepseek-ai/*` package and keeps the hand-written bundle.
 
 Runtime basis at implementation: the installed DSH was **0.2.2-rc.3** (the local source
-checkout lags at 0.2.1-rc.2; the installed Desktop build is now 0.2.2-rc.5). The host APIs
+checkout lagged at 0.2.1-rc.2; the Desktop build was then 0.2.2-rc.5). The host APIs
 below are present in the 0.2.2 builds and the attachment service contract was checked through
 Inspect; the image flow itself was implemented against 0.2.2-rc.1 and is covered by unit
 tests, with no GUI run recorded:
@@ -499,8 +511,9 @@ is not restorable.
 
 ## Adversarial notes
 
-- **Crash mid-creation**: `agents.create` rejects; the client shows the error and keeps the
-  panel empty. No half-registered handle is stored before `create` resolves.
+- **Crash mid-creation**: `sessionData.create`, `agents.createFromData`, or the legacy
+  `agents.create` rejects; the client shows the error and keeps the panel empty. No
+  half-registered handle is stored before creation resolves.
 - **Double send / double create**: `create` is idempotent per identity (the per-tab
   `instanceKey`, or `source:<sourceId>` when no key is sent) and concurrent creates share
   one in-flight result; the client also guards with a single in-flight send per tab. A

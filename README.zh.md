@@ -60,9 +60,9 @@ node scripts/install.mjs --profile desktop --dry-run  # 只打印计划
 
 ## 兼容性
 
-- 在 DSH `0.2.2-rc.3`（Desktop profile，Web GUI）上做过验证，这是有记录的目标版本；当前 Desktop 构建是 `0.2.2-rc.5`——插件在该构建上安装并使用，其 composer 高度上限也按该构建重新核对过，但下面的实测没有在 rc.5 上重跑。核心面板在隔离的 DSH home 里用全新 `web` profile 起真实 `dsh web` 进程实测——插件启动、host 路由均有响应（含 SSE 路由的 JSON 回退）、client bundle 正常 serve；之后新增的 `@` 路由（文件/目录 + 会话候选）与图片上传 / 读取路由由 host/client 单测覆盖，其中 `@` 合并路由与两个图片二进制路由另外在进程内真实 HTTP server 上验证过帧格式，会话 mention 的拼写也用已安装构建自带的解析器核对过；会话引用与图片输入尚未做 GUI 端到端实测，LaTeX display 环境的包裹由单测 + 真实 Markdown 解析器核对覆盖，同样没有 GUI 实测。
+- 在 DSH `0.2.2-rc.3`（Desktop profile，Web GUI）上做过验证，这是有记录的目标版本；之后的 Desktop 构建 `0.2.2-rc.5` 也安装并使用过插件，其 composer 高度上限也按该构建重新核对过，但下面的实测没有在 rc.5 上重跑。核心面板在隔离的 DSH home 里用全新 `web` profile 起真实 `dsh web` 进程实测——插件启动、host 路由均有响应（含 SSE 路由的 JSON 回退）、client bundle 正常 serve；之后新增的 `@` 路由（文件/目录 + 会话候选）与图片上传 / 读取路由由 host/client 单测覆盖，其中 `@` 合并路由与两个图片二进制路由另外在进程内真实 HTTP server 上验证过帧格式，会话 mention 的拼写也用已安装构建自带的解析器核对过；会话引用与图片输入尚未做 GUI 端到端实测，LaTeX display 环境的包裹由单测 + 真实 Markdown 解析器核对覆盖，同样没有 GUI 实测。
 - 「复制表格」chip 的双格式剪贴板内容（HTML 表格 + 制表符文本，以及降级写文本的回退路径）由 client 单测覆盖；手动粘贴进飞书文档 / Word 的实测尚未记录。
-- 本包**未声明** `engines.dsh` / DSH peer 依赖，因此安装时没有版本阻断；这与「已验证版本」是两件事——更新的 DSH 版本未经验证。
+- 本包**未声明** `engines.dsh` / DSH peer 依赖，因此安装时没有版本阻断；这与「已验证范围」是两件事。当前 DSH `0.4.0-alpha.1` 上的 host 侧边会话创建由契约测试覆盖（带历史时通过 `ctx.sessionData.create` + `ctx.agents.createFromData`，旧版通过 `ctx.agents.create`），但上面的完整 GUI 验收尚未在该构建上重跑。
 - 仅 Web 平台（`dsh.client.platform: web`），没有 CLI/TUI 界面。
 - Node.js `>= 22`；插件本身是零依赖 ESM，不 import 任何 `@deepseek-ai/*`。
 - 界面文案跟随 DSH 语言设置（Settings → General → Language / 语言）：内置中文与英文；其它语言回退到英文。技术细节——host 错误 message、路由、事件名与工具名——保持英文原文。

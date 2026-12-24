@@ -69,12 +69,15 @@ const DEFAULT_SERVICES = {
   },
 }
 
-function makeRuntime({ parents = [], services = {}, createDelayMs = 0, createFailure, resumeFailure, resumePreset, followupFailure, disposeFailure } = {}) {
+function makeRuntime({ parents = [], services = {}, createDelayMs = 0, createFailure, resumeFailure, resumePreset, followupFailure, disposeFailure, currentAgents = true } = {}) {
   const routes = new Map()
   const effects = []
   const listeners = new Map()
   const warnings = []
   const created = []
+  const agentCreateCalls = []
+  const createFromDataCalls = []
+  const sessionDataCreateCalls = []
   const handles = []
   const disposed = []
   const resumed = []
@@ -83,9 +86,23 @@ function makeRuntime({ parents = [], services = {}, createDelayMs = 0, createFai
   const order = []
   const parentMap = new Map(parents.map((parent) => [parent.id, parent]))
 
-  const resolvedServices = { ...DEFAULT_SERVICES, ...services }
+  const sessionData = currentAgents
+    ? {
+        async create(sessionId, meta = {}, options = {}) {
+          sessionDataCreateCalls.push({ sessionId, meta, options })
+          return {
+            header: { id: sessionId, ...structuredClone(meta) },
+            meta: structuredClone(meta),
+            inheritedEventCount: options.inheritedEventCount ?? 0,
+            events: Array.isArray(options.seed) ? structuredClone(options.seed) : [],
+          }
+        },
+      }
+    : undefined
+  const resolvedServices = { ...DEFAULT_SERVICES, ...(currentAgents ? { sessionData } : {}), ...services }
 
   async function defaultCreate(options) {
+    if (createDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, createDelayMs))
     created.push(options)
     if (createFailure !== undefined) throw createFailure
     const seedEvents = Array.isArray(options.seed) ? structuredClone(options.seed) : []
@@ -169,9 +186,32 @@ function makeRuntime({ parents = [], services = {}, createDelayMs = 0, createFai
     agents: {
       get: (id) => parentMap.get(id),
       create: async (options) => {
-        if (createDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, createDelayMs))
+        agentCreateCalls.push(options)
+        if (currentAgents && (
+          options?.meta?.isSeeded === true
+          || options?.parentSource !== undefined
+          || Boolean(options?.inheritedEventCount)
+          || Boolean(options?.seed?.length)
+        )) {
+          throw new Error('ctx.agents.create() starts an empty Session. Use ctx.agents.createFromData() to import or fork history.')
+        }
         return defaultCreate(options)
       },
+      ...(currentAgents
+        ? {
+            createFromData: async (data, options = {}) => {
+              createFromDataCalls.push({ data, options })
+              return defaultCreate({
+                ...options,
+                sessionId: data.header.id,
+                meta: data.meta,
+                ...(data.inheritedEventCount > 0
+                  ? { seed: data.events, inheritedEventCount: data.inheritedEventCount }
+                  : {}),
+              })
+            },
+          }
+        : {}),
       resume: async (options) => {
         resumed.push(options)
         if (resumeFailure !== undefined) throw resumeFailure
@@ -234,6 +274,9 @@ function makeRuntime({ parents = [], services = {}, createDelayMs = 0, createFai
     listeners,
     warnings,
     created,
+    agentCreateCalls,
+    createFromDataCalls,
+    sessionDataCreateCalls,
     handles,
     disposed,
     locateCalls,
@@ -649,12 +692,36 @@ test('create seeds the completed-turn prefix and is idempotent per source', asyn
   assert.deepEqual(options.meta, { cwd: '/workspace', agentPreset: 'cordis', isSeeded: true, origin: 'subagent' })
   assert.equal(Object.hasOwn(options.meta, 'parentSession'), false)
   assert.deepEqual(options.agentOptions, { provider: 'deepseek', model: 'deepseek-flash', maxTokens: 2048 })
+  assert.equal(runtime.agentCreateCalls.length, 0, 'history never enters the empty-session API')
+  assert.equal(runtime.sessionDataCreateCalls.length, 1)
+  assert.equal(runtime.sessionDataCreateCalls[0].sessionId, first.body.sessionId)
+  assert.deepEqual(runtime.sessionDataCreateCalls[0].meta, options.meta)
+  assert.equal(runtime.sessionDataCreateCalls[0].options.seed.length, 4)
+  assert.equal(runtime.sessionDataCreateCalls[0].options.inheritedEventCount, 4)
+  assert.equal(runtime.createFromDataCalls.length, 1)
+  assert.equal(runtime.createFromDataCalls[0].data.header.id, first.body.sessionId)
+  assert.equal(runtime.createFromDataCalls[0].data.inheritedEventCount, 4)
+  assert.deepEqual(runtime.createFromDataCalls[0].options.agentOptions, options.agentOptions)
 
   const second = await post(runtime, 'create', { sourceId: 'main-1' })
   assert.equal(second.body.ok, true)
   assert.equal(second.body.sessionId, first.body.sessionId)
   assert.equal(second.body.inheritedEventCount, 4)
   assert.equal(runtime.created.length, 1)
+})
+
+test('create keeps the legacy seeded create path for older DSH releases', async () => {
+  const runtime = makeRuntime({ parents: [makeParent({ events: BASE_EVENTS })], currentAgents: false })
+  apply(runtime.ctx)
+
+  const response = await post(runtime, 'create', { sourceId: 'main-1' })
+  assert.equal(response.body.ok, true)
+  assert.equal(response.body.inheritedEventCount, 4)
+  assert.equal(runtime.agentCreateCalls.length, 1)
+  assert.equal(runtime.agentCreateCalls[0].seed.length, 4)
+  assert.equal(runtime.agentCreateCalls[0].inheritedEventCount, 4)
+  assert.equal(runtime.sessionDataCreateCalls.length, 0)
+  assert.equal(runtime.createFromDataCalls.length, 0)
 })
 
 test('create prefers the parent\'s logged request route over its initial options', async () => {
@@ -724,6 +791,12 @@ test('create without a completed turn starts a fresh, unseeded side session', as
   assert.equal(Object.hasOwn(options, 'seed'), false)
   assert.equal(Object.hasOwn(options, 'inheritedEventCount'), false)
   assert.equal(options.meta.isSeeded, undefined)
+  assert.equal(runtime.agentCreateCalls.length, 1)
+  assert.equal(Object.hasOwn(runtime.agentCreateCalls[0], 'seed'), false)
+  assert.equal(Object.hasOwn(runtime.agentCreateCalls[0], 'inheritedEventCount'), false)
+  assert.equal(runtime.agentCreateCalls[0].meta.isSeeded, undefined)
+  assert.equal(runtime.sessionDataCreateCalls.length, 0)
+  assert.equal(runtime.createFromDataCalls.length, 0)
   const boundary = boundaryEvent(runtime.handles[0].agent.session.events, 0)
   assert.match(boundary.data.content[0].text, /User: live words/)
 })
