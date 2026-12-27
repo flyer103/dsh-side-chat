@@ -117,17 +117,20 @@ README feature bullets must not restate semantic details that belong to USAGE/CO
 
 ## Release
 
-A merge to `main` is the release. `.github/workflows/release.yml` runs on every push to `main`:
-it requires `package.json` and `dsh.plugin.json` to carry the same version, runs `npm run check`
-and `npm test`, publishes the version to npm when the registry does not have it yet (Trusted
-Publishing over GitHub OIDC, no `NPM_TOKEN` secret), and creates the `vX.Y.Z` GitHub release
-when it does not exist yet. Never tag, release or publish by hand, and never re-push an
-already-published version — bump it instead.
+Releases are managed by Release Please. `.github/workflows/release.yml` runs on every push to
+`main`: it runs `npm run check` and `npm test`, then release-please reads the Conventional
+Commits since the last tag and opens or updates a Release PR that bumps `package.json`,
+`dsh.plugin.json`, the version-marked docs (`README.md`, `README.zh.md`, `docs/CONTRACT.md`,
+`docs/USAGE.md`) and writes `CHANGELOG.md`. Nothing is published yet. Merging that Release PR
+triggers the same workflow: release-please creates the `vX.Y.Z` tag and GitHub release, and the
+workflow publishes the version to npm through Trusted Publishing (GitHub OIDC, no `NPM_TOKEN`)
+when the registry does not have it yet. Never bump versions, tag, release or publish by hand.
 
-Only when the user explicitly asks: feature commit(s) first (code + tests + docs), then a
-separate `chore: release X.Y.Z` that bumps `package.json`, `dsh.plugin.json`, the version in
-`docs/CONTRACT.md`, and version references in both READMEs, plus the release body as
-`.github/release-notes/vX.Y.Z.md` (an optional first line `# vX.Y.Z — <title>` becomes the
-release title; the rest is the body; without the file the body is generated from commits).
-Merge that change into `main`. Do not commit, tag, push or publish unless the user explicitly
-asks for it.
+- Write commits as Conventional Commits: `fix:` bumps patch, `feat:` bumps minor, `feat!:` or
+  `BREAKING CHANGE:` bumps major; commits that do not match (docs, chore, ci) do not trigger a
+  release.
+- Release notes are generated from those commit messages. Edit the Release PR body before
+  merging if release-time details (for example a Verification section) must be recorded.
+- Lines marked `x-release-please-version` carry the package version in docs; edit such a line
+  only while keeping the marker on it.
+- Do not commit, tag, push or publish without an explicit request.
