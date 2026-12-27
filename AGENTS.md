@@ -117,8 +117,17 @@ README feature bullets must not restate semantic details that belong to USAGE/CO
 
 ## Release
 
+A merge to `main` is the release. `.github/workflows/release.yml` runs on every push to `main`:
+it requires `package.json` and `dsh.plugin.json` to carry the same version, runs `npm run check`
+and `npm test`, publishes the version to npm when the registry does not have it yet (Trusted
+Publishing over GitHub OIDC, no `NPM_TOKEN` secret), and creates the `vX.Y.Z` GitHub release
+when it does not exist yet. Never tag, release or publish by hand, and never re-push an
+already-published version — bump it instead.
+
 Only when the user explicitly asks: feature commit(s) first (code + tests + docs), then a
 separate `chore: release X.Y.Z` that bumps `package.json`, `dsh.plugin.json`, the version in
-`docs/CONTRACT.md`, and version references in both READMEs. `npm publish` is user-performed:
-give the exact commands/checks and do not run it yourself. Do not commit, tag, push or publish
-unless the user explicitly asks for it.
+`docs/CONTRACT.md`, and version references in both READMEs, plus the release body as
+`.github/release-notes/vX.Y.Z.md` (an optional first line `# vX.Y.Z — <title>` becomes the
+release title; the rest is the body; without the file the body is generated from commits).
+Merge that change into `main`. Do not commit, tag, push or publish unless the user explicitly
+asks for it.

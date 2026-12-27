@@ -1,0 +1,84 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+# A merge to main publishes: npm first, then the GitHub release. Both steps are
+# idempotent, so re-running a failed run converges instead of duplicating.
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Pinned to full commit SHAs; keep these in step with test.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # Trusted Publishing needs npm >= 11.5.1; do not introduce NODE_AUTH_TOKEN.
+      - name: Install a current npm CLI
+        run: npm install -g npm@11
+      - name: Read and validate the version
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          plugin=$(node -p "require('./dsh.plugin.json').version")
+          if [ "$version" != "$plugin" ]; then
+            echo "::error::package.json is $version but dsh.plugin.json is $plugin"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - name: Check and test
+        run: |
+          set -euo pipefail
+          npm run check
+          npm test
+      - name: Publish to npm when the version is new
+        env:
+          NPM_CONFIG_PROVENANCE: "true"
+        run: |
+          set -euo pipefail
+          pkg=$(node -p "require('./package.json').name")
+          version=${{ steps.version.outputs.version }}
+          if npm view "$pkg@$version" version >/dev/null 2>&1; then
+            echo "$pkg@$version is already published"
+          else
+            npm publish --access public
+          fi
+      - name: Create the GitHub release when it is new
+        run: |
+          set -euo pipefail
+          version=${{ steps.version.outputs.version }}
+          tag=${{ steps.version.outputs.tag }}
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already exists"
+            exit 0
+          fi
+          title="v$version"
+          notes=".github/release-notes/$tag.md"
+          if [ -f "$notes" ]; then
+            first=$(head -n 1 "$notes")
+            if [[ "$first" == "# "* ]]; then
+              title="${first:2}"
+              tail -n +2 "$notes" > "$RUNNER_TEMP/release-notes.md"
+              notes="$RUNNER_TEMP/release-notes.md"
+            fi
+            gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file "$notes"
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --generate-notes
+          fi
