@@ -239,7 +239,7 @@ menu search sessions too and inserts the same canonical mention: the model-visib
 the primary composer's, while the plugin still reads no file or session content itself.
 
 Runtime basis: DSH `0.2.2-rc.3` (then the installed Desktop build; the current Desktop build
-is `0.4.0-alpha.1`).
+is `0.4.0-rc.1`).
 Verified in the loaded profile through Inspect: `ctx.get('sessionReferenceResolver')` exposes
 `listCandidates(agent, query, limit?, signal?)`, and the source installs the
 `agent/pre-step` listener that replaces canonical mentions with prepared context. The side

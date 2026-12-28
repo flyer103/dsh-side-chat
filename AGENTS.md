@@ -33,12 +33,15 @@ README feature bullets must not restate semantic details that belong to USAGE/CO
 ## DSH coupling
 
 - Recorded full verification target: DSH `0.2.2-rc.3`. The current installed Desktop build is
-  `0.4.0-alpha.1`. Host side-session creation now covers both the current contract
+  `0.4.0-rc.1`. Host side-session creation now covers both the current contract
   (`ctx.sessionData.create` + `ctx.agents.createFromData` for seeded history) and the legacy
-  `ctx.agents.create({ seed, inheritedEventCount })` path; the full GUI verification has not
-  been repeated on `0.4.0-alpha.1`. No `engines.dsh` and no DSH peer dependency is declared,
-  so other releases remain untested beyond the covered surfaces. Read the installed build out
-  of `app.asar` before trusting a source path.
+  `ctx.agents.create({ seed, inheritedEventCount })` path. DSH `0.4.0-rc.1` exposes the timer
+  service as `std:timer` (previously `timer`), so the host plugin injects only `webServer` and
+  `agents` and resolves either timer name through `ctx.get` when present; a real `dsh web`
+  process on `0.4.0-rc.1` was checked to load the plugin and answer the `list`/`status`
+  routes. The full GUI verification has not been repeated on `0.4.0-rc.1`. No `engines.dsh`
+  and no DSH peer dependency is declared, so other releases remain untested beyond the
+  covered surfaces. Read the installed build out of `app.asar` before trusting a source path.
 - Image input reuses host services instead of importing DSH packages: `ctx.get('attachments')`
   (`saveImages`, `admitPromptContent` with the stored-image arm
   `{ type: 'image', attachment, encodedBytes }`, `readImage`, `isAttachmentError`,

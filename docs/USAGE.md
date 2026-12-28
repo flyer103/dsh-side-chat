@@ -2,9 +2,9 @@
 
 This is the semantic reference for `@flyer103/dsh-side-chat`: what a side chat inherits,
 what it isolates, what it may change, and what closing it destroys. The core panel was
-verified against DSH `0.2.2-rc.3`; the current Desktop build `0.4.0-alpha.1` covers host
-side-session creation by contract tests (see [Compatibility](#compatibility) for what each
-claim covers); see
+verified against DSH `0.2.2-rc.3`; the current Desktop build `0.4.0-rc.1` covers host
+plugin loading, route mounting and side-session creation (see
+[Compatibility](#compatibility) for what each claim covers); see
 [DESIGN.md](DESIGN.md) for rationale and [CONTRACT.md](CONTRACT.md) for the host/client wire
 contract.
 
@@ -14,11 +14,11 @@ English | [中文](../README.zh.md)
 
 | item | value |
 |---|---|
-| DSH | core panel verified on `0.2.2-rc.3`; host creation covered on the current Desktop build `0.4.0-alpha.1` (see Compatibility); the host half is a plain ESM Cordis plugin |
+| DSH | core panel verified on `0.2.2-rc.3`; host plugin loading, route mounting and side-session creation covered on the current Desktop build `0.4.0-rc.1` (see Compatibility); the host half is a plain ESM Cordis plugin |
 | UI surface | Web GUI only (`dsh.client.platform: web`), as a native tab in the right Sidebar; includes the Desktop app window |
 | Node.js | `>= 22` for the repository and its tests; the plugin has no runtime dependencies |
 | profile | a normal DSH profile such as `desktop` or `web` |
-| services | `webServer`, `agents`, `timer` are required; `sessionData`, `sessionPersistence`, `attachments`, `fileReferences`, `sessionReferenceResolver` are used when present |
+| services | `webServer` and `agents` are required; `std:timer` (DSH 0.4+) or the legacy `timer` service is used when present; `sessionData`, `sessionPersistence`, `attachments`, `fileReferences`, `sessionReferenceResolver` are used when present |
 | UI language | follows the DSH language setting: `zh` and `en` are built in; other languages fall back to English |
 
 The plugin imports nothing from `@deepseek-ai/*`, so there is no build step and no version
@@ -585,12 +585,16 @@ racing `close`/`prompt` returns `not-found` rather than double-freeing.
   (`text/html` table and `text/plain` TSV), the escaping and header handling, and the
   text-only fallback used when the browser rejects the combined item. A manual paste into a
   rich-text target such as Feishu docs or Word has not been recorded.
-- The current Desktop build is `0.4.0-alpha.1`. Its Agent API separates empty-session
+- The current Desktop build is `0.4.0-rc.1`. Its Agent API separates empty-session
   creation from historical startup: a seeded side session is built with
   `ctx.sessionData.create` and started with `ctx.agents.createFromData`; an unseeded one uses
   `ctx.agents.create`. Older releases without `createFromData` keep the legacy seeded
-  `ctx.agents.create` path. Host contract tests cover both paths; the rest of the
-  verification above has not been repeated on `0.4.0-alpha.1`.
+  `ctx.agents.create` path. Host contract tests cover both paths. DSH `0.4.0-rc.1` exposes
+  the timer service as `std:timer` instead of `timer`; the host plugin injects only
+  `webServer` and `agents` and looks up either timer name when present, so it mounts on both
+  releases. A real `dsh web` process in an isolated DSH home on `0.4.0-rc.1` was checked to
+  load the plugin and answer `POST /side-chat/api/list` and `/side-chat/api/status` with JSON.
+  The full GUI verification above has not been repeated on `0.4.0-rc.1`.
 - Web platform only, and the entry point is the right sidebar's tab system
   (`ctx.sidebarRightTabs`, `ctx.sidebarRight`). There is no CLI/TUI UI for the tab; the host
   routes exist whenever the profile loads the plugin.

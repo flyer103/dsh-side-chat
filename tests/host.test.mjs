@@ -10,6 +10,7 @@ import {
   apply,
   artifactDirectory,
   completedTurnPrefix,
+  inject as hostInject,
   imageAttachmentRef,
   isSystemNoise,
   LiveAttemptState,
@@ -99,7 +100,16 @@ function makeRuntime({ parents = [], services = {}, createDelayMs = 0, createFai
         },
       }
     : undefined
-  const resolvedServices = { ...DEFAULT_SERVICES, ...(currentAgents ? { sessionData } : {}), ...services }
+  const resolvedServices = {
+    ...DEFAULT_SERVICES,
+    ...(currentAgents ? { sessionData } : {}),
+    'std:timer': {
+      async timeout(delayMs) {
+        timeouts.push(delayMs)
+      },
+    },
+    ...services,
+  }
 
   async function defaultCreate(options) {
     if (createDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, createDelayMs))
@@ -258,9 +268,6 @@ function makeRuntime({ parents = [], services = {}, createDelayMs = 0, createFai
       const disposer = execute()
       if (typeof disposer === 'function') effects.push(disposer)
       return disposer
-    },
-    async timeout(delayMs) {
-      timeouts.push(delayMs)
     },
     logger: {
       warn: (...args) => warnings.push(args.map(String).join(' ')),
@@ -1052,6 +1059,64 @@ test('artifactDirectory only accepts the session\'s own absolute directory', () 
   assert.equal(artifactDirectory({ id: 'side-chat-x' }, { path: '/sessions/project/side-chat-x' }), undefined)
   assert.equal(artifactDirectory({ id: 'side-chat-x' }, { path: 7 }), undefined)
   assert.equal(artifactDirectory({}, { path: '/sessions/project/side-chat-x/session.v4.jsonl' }), undefined)
+})
+
+test('host injects only the services shared across DSH timer releases', () => {
+  assert.deepEqual(hostInject, ['webServer', 'agents'])
+})
+
+test('close waits through the legacy timer service when std:timer is absent', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'side-chat-legacy-timer-'))
+  try {
+    const runtime = makeRuntime({ parents: [makeParent({ events: BASE_EVENTS })] })
+    delete runtime.resolvedServices['std:timer']
+    runtime.resolvedServices.timer = {
+      async timeout(delayMs) {
+        runtime.timeouts.push(delayMs)
+      },
+    }
+    runtime.resolvedServices.sessionPersistence = {
+      locate(header) {
+        return { kind: 'jsonl', path: join(root, 'project', header.id, 'session.v4.jsonl') }
+      },
+    }
+    apply(runtime.ctx)
+    const sessionId = (await post(runtime, 'create', { sourceId: 'main-1' })).body.sessionId
+    const dir = join(root, 'project', sessionId)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'session.v4.jsonl'), '{}\n')
+
+    assert.deepEqual((await post(runtime, 'close', { sessionId })).body, { ok: true })
+    assert.deepEqual(runtime.timeouts, [300])
+    assert.equal(await access(dir).then(() => true, () => false), false, 'artifact directory removed')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('close removes the artifact when no timer service is available', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'side-chat-no-timer-'))
+  try {
+    const runtime = makeRuntime({ parents: [makeParent({ events: BASE_EVENTS })] })
+    delete runtime.resolvedServices['std:timer']
+    runtime.resolvedServices.sessionPersistence = {
+      locate(header) {
+        return { kind: 'jsonl', path: join(root, 'project', header.id, 'session.v4.jsonl') }
+      },
+    }
+    apply(runtime.ctx)
+    const sessionId = (await post(runtime, 'create', { sourceId: 'main-1' })).body.sessionId
+    const dir = join(root, 'project', sessionId)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'session.v4.jsonl'), '{}\n')
+
+    assert.deepEqual((await post(runtime, 'close', { sessionId })).body, { ok: true })
+    assert.deepEqual(runtime.timeouts, [])
+    assert.equal(await access(dir).then(() => true, () => false), false, 'artifact directory removed')
+    assert.equal(runtime.warnings.some((warning) => warning.includes('artifact cleanup')), false)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 test('close removes the handle first, disposes, then deletes the persisted artifact', async () => {
