@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   plugin:
-    uses: flyer103/dsh-plugin-ci/.github/workflows/plugin-test.yml@v1
+    uses: flyer103/dsh-plugin-ci/.github/workflows/plugin-test.yml@v1.1
     with:
       package-manager: npm
       working-directory: .
